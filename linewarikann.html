@@ -1,0 +1,858 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>傾斜つき割り勘 ＆ LINE精算メーカー</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & Noto Sans JP -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', 'Noto Sans JP', -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+    /* スライダーのカスタマイズ（スマホで操作しやすいサイズ） */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 8px;
+      border-radius: 9999px;
+      background: #e2e8f0;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: #4f46e5;
+      border: 3px solid #ffffff;
+      box-shadow: 0 2px 6px rgba(79, 70, 229, 0.35);
+      cursor: pointer;
+      transition: transform 0.1s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:active {
+      transform: scale(1.15);
+    }
+    input[type="range"]::-moz-range-thumb {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: #4f46e5;
+      border: 3px solid #ffffff;
+      box-shadow: 0 2px 6px rgba(79, 70, 229, 0.35);
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased pb-28">
+
+  <!-- ヘッダー -->
+  <header class="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-slate-200/80">
+    <div class="max-w-md mx-auto px-4 h-14 flex items-center justify-between">
+      <h1 class="text-base font-bold text-slate-900 flex items-center gap-2 tracking-tight">
+        <span class="text-xl">🍻</span>
+        <span>傾斜割り勘 ＆ LINE精算</span>
+      </h1>
+      <button
+        id="openResetModalBtn"
+        type="button"
+        class="text-xs font-medium text-slate-500 hover:text-rose-600 bg-slate-100 hover:bg-rose-50 px-3 py-1.5 rounded-full transition-colors"
+        aria-label="入力内容をリセット"
+      >
+        リセット
+      </button>
+    </div>
+  </header>
+
+  <!-- メインコンテンツ（スマホ優先シングルカラム） -->
+  <main class="max-w-md mx-auto px-4 pt-5 space-y-6">
+
+    <!-- 1. 合計金額入力エリア -->
+    <section class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/70">
+      <label for="totalAmountInput" class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">
+        合計金額（お会計）
+      </label>
+      <div class="relative flex items-center">
+        <span class="absolute left-4 text-2xl font-bold text-slate-400 pointer-events-none">¥</span>
+        <input
+          id="totalAmountInput"
+          type="text"
+          inputmode="numeric"
+          placeholder="0"
+          class="w-full pl-10 pr-12 py-3.5 text-3xl font-bold text-slate-900 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition-all"
+        >
+        <button
+          id="clearTotalBtn"
+          type="button"
+          class="absolute right-3 text-slate-400 hover:text-slate-600 p-1.5 rounded-full hidden"
+          aria-label="合計金額をクリア"
+        >
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+          </svg>
+        </button>
+      </div>
+    </section>
+
+    <!-- 2. グループと傾斜の設定エリア -->
+    <section class="space-y-3">
+      <div class="flex items-center justify-between px-1">
+        <h2 class="text-xs font-bold text-slate-500 uppercase tracking-wider">グループと傾斜の設定</h2>
+        <span id="totalPeopleBadge" class="text-xs font-semibold text-indigo-600 bg-indigo-50 px-2.5 py-0.5 rounded-full">
+          合計 0人
+        </span>
+      </div>
+
+      <!-- グループカード一覧 -->
+      <div id="groupsContainer" class="space-y-3">
+        <!-- JSで動的に描画 -->
+      </div>
+
+      <!-- グループ追加ボタン -->
+      <button
+        id="addGroupBtn"
+        type="button"
+        class="w-full py-3 rounded-xl border-2 border-dashed border-slate-300 text-slate-500 hover:border-indigo-400 hover:text-indigo-600 hover:bg-indigo-50/40 font-semibold text-sm transition-all flex items-center justify-center gap-1.5"
+      >
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"></path>
+        </svg>
+        <span>グループを追加</span>
+      </button>
+    </section>
+
+    <!-- 3. 端数の丸め単位設定 -->
+    <section class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/70">
+      <div class="flex items-center justify-between mb-2.5">
+        <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">端数の丸め単位</span>
+        <span class="text-[11px] text-slate-400">四捨五入で計算</span>
+      </div>
+      <div id="roundingSelector" class="grid grid-cols-3 gap-2 bg-slate-100 p-1 rounded-xl">
+        <button type="button" data-unit="100" class="rounding-btn py-2 text-sm font-semibold rounded-lg transition-all">100円</button>
+        <button type="button" data-unit="500" class="rounding-btn py-2 text-sm font-semibold rounded-lg transition-all">500円</button>
+        <button type="button" data-unit="1000" class="rounding-btn py-2 text-sm font-semibold rounded-lg transition-all">1,000円</button>
+      </div>
+    </section>
+
+    <!-- 4. LINE用精算テキスト生成エリア -->
+    <section class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/70 space-y-4">
+      <div class="flex items-center justify-between">
+        <h2 class="text-xs font-bold text-slate-500 uppercase tracking-wider">LINE用 精算テキスト</h2>
+        <!-- トーン切り替え -->
+        <div class="inline-flex bg-slate-100 p-0.5 rounded-lg">
+          <button type="button" data-tone="casual" class="tone-btn px-3 py-1 text-xs font-semibold rounded-md transition-all">カジュアル</button>
+          <button type="button" data-tone="polite" class="tone-btn px-3 py-1 text-xs font-semibold rounded-md transition-all">丁寧</button>
+        </div>
+      </div>
+
+      <!-- PayPayリンク・振込先メモ -->
+      <div>
+        <label for="paymentMemoInput" class="block text-xs font-medium text-slate-500 mb-1">
+          PayPayリンク・振込先メモ（任意）
+        </label>
+        <input
+          id="paymentMemoInput"
+          type="text"
+          placeholder="例：https://qr.paypay.ne.jp/..."
+          class="w-full px-3 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition-all"
+        >
+      </div>
+
+      <!-- プレビューテキストエリア -->
+      <div>
+        <textarea
+          id="lineTextOutput"
+          rows="7"
+          readonly
+          class="w-full p-3.5 text-sm leading-relaxed text-slate-800 bg-emerald-50/50 border border-emerald-200/80 rounded-xl focus:outline-none resize-none"
+        ></textarea>
+      </div>
+
+      <!-- コピーボタン -->
+      <button
+        id="copyLineTextBtn"
+        type="button"
+        class="w-full py-3.5 px-4 bg-emerald-500 hover:bg-emerald-600 active:scale-[0.99] text-white font-bold text-base rounded-xl shadow-md shadow-emerald-500/20 transition-all flex items-center justify-center gap-2"
+      >
+        <span id="copyBtnIcon">📋</span>
+        <span id="copyBtnLabel">LINE用テキストをコピー</span>
+      </button>
+    </section>
+
+  </main>
+
+  <!-- 画面下部固定：差額バー -->
+  <div class="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 shadow-[0_-4px_16px_rgba(0,0,0,0.06)]">
+    <div class="max-w-md mx-auto px-4 py-3 flex items-center justify-between gap-2">
+      <div>
+        <div class="text-[11px] font-medium text-slate-500">集金合計</div>
+        <div id="collectedTotalDisplay" class="text-lg font-bold text-slate-900 leading-tight">¥0</div>
+      </div>
+      <div class="text-right">
+        <div class="text-[11px] font-medium text-slate-500">会計との差額</div>
+        <div id="diffBadge" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-sm font-bold">
+          <!-- JSで動的更新 -->
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- カスタム確認モーダル（リセット用） -->
+  <div id="resetModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl max-w-xs w-full p-5 shadow-xl space-y-4">
+      <div class="space-y-1.5">
+        <h3 class="text-base font-bold text-slate-900">入力内容をリセットしますか？</h3>
+        <p class="text-xs text-slate-500 leading-relaxed">
+          合計金額やグループ設定、メモが初期状態に戻ります。
+        </p>
+      </div>
+      <div class="grid grid-cols-2 gap-2.5">
+        <button
+          id="cancelResetBtn"
+          type="button"
+          class="py-2.5 px-3 rounded-xl text-sm font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors"
+        >
+          キャンセル
+        </button>
+        <button
+          id="confirmResetBtn"
+          type="button"
+          class="py-2.5 px-3 rounded-xl text-sm font-semibold text-white bg-rose-500 hover:bg-rose-600 transition-colors"
+        >
+          リセットする
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * 傾斜つき割り勘＆LINE精算メーカー
+     * 状態管理・計算ロジック・UI描画・localStorage保存を一元管理
+     */
+    const STORAGE_KEY = 'warikan_line_tool_state_v1';
+
+    // デフォルト状態
+    const getDefaultState = () => ({
+      totalAmount: 30000,
+      roundingUnit: 500,
+      tone: 'casual', // 'casual' | 'polite'
+      paymentMemo: '',
+      groups: [
+        { id: 'g1', name: '🍺 多め（お酒あり・先輩など）', count: 2, weight: 1.2, manualOffset: 0 },
+        { id: 'g2', name: '🥤 普通（標準）', count: 3, weight: 1.0, manualOffset: 0 },
+        { id: 'g3', name: '🕒 少なめ（ノンアル・遅刻など）', count: 1, weight: 0.7, manualOffset: 0 }
+      ]
+    });
+
+    let state = loadState();
+    let copyTimeoutId = null;
+
+    // DOM要素の取得
+    const totalAmountInput = document.getElementById('totalAmountInput');
+    const clearTotalBtn = document.getElementById('clearTotalBtn');
+    const totalPeopleBadge = document.getElementById('totalPeopleBadge');
+    const groupsContainer = document.getElementById('groupsContainer');
+    const addGroupBtn = document.getElementById('addGroupBtn');
+    const roundingBtns = document.querySelectorAll('.rounding-btn');
+    const toneBtns = document.querySelectorAll('.tone-btn');
+    const paymentMemoInput = document.getElementById('paymentMemoInput');
+    const lineTextOutput = document.getElementById('lineTextOutput');
+    const copyLineTextBtn = document.getElementById('copyLineTextBtn');
+    const copyBtnIcon = document.getElementById('copyBtnIcon');
+    const copyBtnLabel = document.getElementById('copyBtnLabel');
+    const collectedTotalDisplay = document.getElementById('collectedTotalDisplay');
+    const diffBadge = document.getElementById('diffBadge');
+
+    // リセットモーダル関連
+    const resetModal = document.getElementById('resetModal');
+    const openResetModalBtn = document.getElementById('openResetModalBtn');
+    const cancelResetBtn = document.getElementById('cancelResetBtn');
+    const confirmResetBtn = document.getElementById('confirmResetBtn');
+
+    /**
+     * localStorageから状態を読み込む
+     */
+    function loadState() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (!saved) return getDefaultState();
+        const parsed = JSON.parse(saved);
+        if (!parsed || !Array.isArray(parsed.groups) || parsed.groups.length === 0) {
+          return getDefaultState();
+        }
+        return {
+          totalAmount: Number(parsed.totalAmount) || 0,
+          roundingUnit: [100, 500, 1000].includes(Number(parsed.roundingUnit)) ? Number(parsed.roundingUnit) : 500,
+          tone: parsed.tone === 'polite' ? 'polite' : 'casual',
+          paymentMemo: typeof parsed.paymentMemo === 'string' ? parsed.paymentMemo : '',
+          groups: parsed.groups.map((g, idx) => ({
+            id: g.id || `g_${Date.now()}_${idx}`,
+            name: typeof g.name === 'string' ? g.name : 'グループ',
+            count: Math.max(0, parseInt(g.count, 10) || 0),
+            weight: Math.min(3.0, Math.max(0.2, Number(g.weight) || 1.0)),
+            manualOffset: Number(g.manualOffset) || 0
+          }))
+        };
+      } catch (e) {
+        console.error('Failed to load state:', e);
+        return getDefaultState();
+      }
+    }
+
+    /**
+     * 状態をlocalStorageへ保存する
+     */
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        console.error('Failed to save state:', e);
+      }
+    }
+
+    /**
+     * 金額のカンマフォーマット
+     */
+    function formatYen(num) {
+      return Number(num || 0).toLocaleString('ja-JP');
+    }
+
+    /**
+     * 割り勘計算ロジック
+     */
+    function calculateSplit() {
+      const totalAmount = Math.max(0, state.totalAmount);
+      const unit = state.roundingUnit;
+
+      // 総人数と重み付き総人数
+      let totalPeople = 0;
+      let weightedSum = 0;
+
+      state.groups.forEach(g => {
+        totalPeople += g.count;
+        if (g.count > 0) {
+          weightedSum += g.count * g.weight;
+        }
+      });
+
+      const baseUnitPrice = weightedSum > 0 ? totalAmount / weightedSum : 0;
+
+      let collectedTotal = 0;
+      const groupResults = state.groups.map(g => {
+        if (g.count === 0) {
+          return {
+            id: g.id,
+            autoAmount: 0,
+            finalAmount: 0,
+            subtotal: 0
+          };
+        }
+        const rawAmount = baseUnitPrice * g.weight;
+        const autoAmount = Math.round(rawAmount / unit) * unit;
+        const finalAmount = Math.max(0, autoAmount + g.manualOffset);
+        const subtotal = finalAmount * g.count;
+        collectedTotal += subtotal;
+
+        return {
+          id: g.id,
+          autoAmount,
+          finalAmount,
+          subtotal
+        };
+      });
+
+      const diff = collectedTotal - totalAmount;
+
+      return {
+        totalPeople,
+        collectedTotal,
+        diff,
+        groupResults
+      };
+    }
+
+    /**
+     * LINE精算テキストを生成する
+     */
+    function generateLineText(calc) {
+      const activeGroups = state.groups
+        .map((g, idx) => ({ ...g, result: calc.groupResults[idx] }))
+        .filter(g => g.count > 0);
+
+      if (activeGroups.length === 0) {
+        return '人数が1人以上のグループを設定すると、ここにLINE用の精算メッセージが自動生成されます。';
+      }
+
+      const lines = [];
+
+      if (state.tone === 'polite') {
+        lines.push('本日はお疲れ様でした！');
+        lines.push('お会計の精算金額をお知らせいたします。');
+        lines.push('');
+        activeGroups.forEach(g => {
+          const name = g.name.trim() || 'グループ';
+          lines.push(`・${name}：${formatYen(g.result.finalAmount)}円`);
+        });
+        lines.push('');
+        if (state.paymentMemo.trim()) {
+          lines.push('▼送金先・メモ');
+          lines.push(state.paymentMemo.trim());
+          lines.push('');
+        }
+        lines.push('お手数ですが、ご確認のほどよろしくお願いいたします🙇‍♂️');
+      } else {
+        lines.push('お疲れ様でした！今日の精算です🙌');
+        lines.push('');
+        activeGroups.forEach(g => {
+          const name = g.name.trim() || 'グループ';
+          lines.push(`${name}：${formatYen(g.result.finalAmount)}円`);
+        });
+        lines.push('');
+        if (state.paymentMemo.trim()) {
+          lines.push('▼送金はこちらからお願いします');
+          lines.push(state.paymentMemo.trim());
+          lines.push('');
+        }
+        lines.push('送金よろしくおねがいします🙏');
+      }
+
+      return lines.join('\n');
+    }
+
+    /**
+     * グループカードのDOMを構築（構造が変わる時のみ呼ぶ）
+     */
+    function renderGroupCards() {
+      groupsContainer.innerHTML = '';
+      const canDelete = state.groups.length > 1;
+
+      state.groups.forEach((group) => {
+        const card = document.createElement('div');
+        card.className = 'bg-white rounded-2xl p-4 shadow-sm border border-slate-200/70 space-y-3.5 transition-all';
+        card.dataset.groupId = group.id;
+
+        card.innerHTML = `
+          <!-- 上段：グループ名入力 & 削除ボタン -->
+          <div class="flex items-center gap-2">
+            <input
+              type="text"
+              value="${escapeHtml(group.name)}"
+              data-action="edit-name"
+              data-id="${group.id}"
+              placeholder="グループ名"
+              class="flex-1 text-sm font-bold text-slate-800 bg-slate-50 hover:bg-slate-100 focus:bg-white px-2.5 py-1.5 rounded-lg border border-transparent focus:border-indigo-400 focus:outline-none transition-colors"
+            >
+            ${canDelete ? `
+              <button
+                type="button"
+                data-action="delete-group"
+                data-id="${group.id}"
+                class="p-1.5 text-slate-400 hover:text-rose-500 hover:bg-rose-50 rounded-lg transition-colors"
+                aria-label="グループを削除"
+              >
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+                </svg>
+              </button>
+            ` : ''}
+          </div>
+
+          <!-- 中段：人数ステッパー & 傾斜スライダー -->
+          <div class="grid grid-cols-1 gap-3">
+            <!-- 人数 -->
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-medium text-slate-500">人数</span>
+              <div class="flex items-center gap-2">
+                <button
+                  type="button"
+                  data-action="dec-count"
+                  data-id="${group.id}"
+                  class="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-700 font-bold text-lg flex items-center justify-center transition-all"
+                  aria-label="人数を減らす"
+                >−</button>
+                <span class="w-10 text-center text-base font-bold text-slate-900" data-role="count-display">${group.count}人</span>
+                <button
+                  type="button"
+                  data-action="inc-count"
+                  data-id="${group.id}"
+                  class="w-9 h-9 rounded-xl bg-indigo-50 hover:bg-indigo-100 active:scale-95 text-indigo-600 font-bold text-lg flex items-center justify-center transition-all"
+                  aria-label="人数を増やす"
+                >＋</button>
+              </div>
+            </div>
+
+            <!-- 傾斜スライダー -->
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-medium text-slate-500">傾斜倍率</span>
+                <span class="text-xs font-bold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-md" data-role="weight-display">${group.weight.toFixed(1)}倍</span>
+              </div>
+              <input
+                type="range"
+                min="0.2"
+                max="3.0"
+                step="0.1"
+                value="${group.weight}"
+                data-action="change-weight"
+                data-id="${group.id}"
+                class="w-full"
+              >
+            </div>
+          </div>
+
+          <!-- 下段：1人あたり金額 & 手動微調整 -->
+          <div class="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+            <div>
+              <div class="flex items-center gap-1.5">
+                <span class="text-[11px] font-medium text-slate-500">1人あたり</span>
+                <span
+                  data-role="manual-badge"
+                  class="hidden text-[10px] font-bold text-amber-700 bg-amber-100 px-1.5 py-0.5 rounded"
+                >手動調整中</span>
+                <button
+                  type="button"
+                  data-action="reset-offset"
+                  data-id="${group.id}"
+                  data-role="reset-offset-btn"
+                  class="hidden text-[10px] font-semibold text-indigo-600 hover:underline"
+                >自動に戻す</button>
+              </div>
+              <div class="text-xl font-bold text-slate-900 mt-0.5" data-role="amount-display">¥0</div>
+            </div>
+
+            <!-- 丸め単位での微調整ボタン -->
+            <div class="flex items-center gap-1.5">
+              <button
+                type="button"
+                data-action="dec-offset"
+                data-id="${group.id}"
+                class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 active:scale-95 text-xs font-bold text-slate-700 transition-all"
+                data-role="dec-offset-btn"
+              >-500</button>
+              <button
+                type="button"
+                data-action="inc-offset"
+                data-id="${group.id}"
+                class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 active:scale-95 text-xs font-bold text-slate-700 transition-all"
+                data-role="inc-offset-btn"
+              >+500</button>
+            </div>
+          </div>
+        `;
+
+        groupsContainer.appendChild(card);
+      });
+    }
+
+    /**
+     * 計算結果とUI表示をすべて最新化（入力フォーカスを壊さないよう値のみ更新）
+     */
+    function updateDisplay() {
+      const calc = calculateSplit();
+
+      // 合計人数バッジ
+      totalPeopleBadge.textContent = `合計 ${calc.totalPeople}人`;
+
+      // クリアボタンの表示制御
+      clearTotalBtn.classList.toggle('hidden', state.totalAmount === 0);
+
+      // 各グループカードの数値更新
+      state.groups.forEach((group, idx) => {
+        const card = groupsContainer.querySelector(`[data-group-id="${group.id}"]`);
+        if (!card) return;
+
+        const res = calc.groupResults[idx];
+        const isZero = group.count === 0;
+
+        card.classList.toggle('opacity-60', isZero);
+
+        const countDisplay = card.querySelector('[data-role="count-display"]');
+        const weightDisplay = card.querySelector('[data-role="weight-display"]');
+        const amountDisplay = card.querySelector('[data-role="amount-display"]');
+        const manualBadge = card.querySelector('[data-role="manual-badge"]');
+        const resetOffsetBtn = card.querySelector('[data-role="reset-offset-btn"]');
+        const decOffsetBtn = card.querySelector('[data-role="dec-offset-btn"]');
+        const incOffsetBtn = card.querySelector('[data-role="inc-offset-btn"]');
+
+        if (countDisplay) countDisplay.textContent = `${group.count}人`;
+        if (weightDisplay) weightDisplay.textContent = `${group.weight.toFixed(1)}倍`;
+        if (amountDisplay) {
+          amountDisplay.textContent = isZero ? '対象外' : `¥${formatYen(res.finalAmount)}`;
+          amountDisplay.classList.toggle('text-slate-400', isZero);
+          amountDisplay.classList.toggle('text-slate-900', !isZero);
+        }
+
+        const hasOffset = group.manualOffset !== 0 && !isZero;
+        if (manualBadge) manualBadge.classList.toggle('hidden', !hasOffset);
+        if (resetOffsetBtn) resetOffsetBtn.classList.toggle('hidden', !hasOffset);
+
+        if (decOffsetBtn) {
+          decOffsetBtn.textContent = `-${state.roundingUnit}`;
+          decOffsetBtn.disabled = isZero;
+          decOffsetBtn.classList.toggle('opacity-40', isZero);
+        }
+        if (incOffsetBtn) {
+          incOffsetBtn.textContent = `+${state.roundingUnit}`;
+          incOffsetBtn.disabled = isZero;
+          incOffsetBtn.classList.toggle('opacity-40', isZero);
+        }
+      });
+
+      // 丸め単位ボタンのアクティブ状態
+      roundingBtns.forEach(btn => {
+        const active = Number(btn.dataset.unit) === state.roundingUnit;
+        btn.className = `rounding-btn py-2 text-sm font-semibold rounded-lg transition-all ${
+          active
+            ? 'bg-white text-indigo-600 shadow-sm'
+            : 'text-slate-500 hover:text-slate-700'
+        }`;
+      });
+
+      // トーンボタンのアクティブ状態
+      toneBtns.forEach(btn => {
+        const active = btn.dataset.tone === state.tone;
+        btn.className = `tone-btn px-3 py-1 text-xs font-semibold rounded-md transition-all ${
+          active
+            ? 'bg-white text-slate-900 shadow-sm'
+            : 'text-slate-500 hover:text-slate-700'
+        }`;
+      });
+
+      // 下部固定バー（集金合計・差額）
+      collectedTotalDisplay.textContent = `¥${formatYen(calc.collectedTotal)}`;
+
+      if (calc.diff === 0) {
+        diffBadge.className = 'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-sm font-bold bg-indigo-50 text-indigo-700';
+        diffBadge.textContent = 'ぴったり ¥0';
+      } else if (calc.diff > 0) {
+        diffBadge.className = 'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-sm font-bold bg-emerald-50 text-emerald-700';
+        diffBadge.textContent = `余剰 +¥${formatYen(calc.diff)}`;
+      } else {
+        diffBadge.className = 'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-sm font-bold bg-rose-50 text-rose-600';
+        diffBadge.textContent = `不足 -¥${formatYen(Math.abs(calc.diff))}`;
+      }
+
+      // LINEテキスト更新
+      lineTextOutput.value = generateLineText(calc);
+
+      // 状態を保存
+      saveState();
+    }
+
+    /**
+     * HTMLエスケープ
+     */
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    /**
+     * 合計金額の入力欄を状態に同期
+     */
+    function syncTotalAmountInput(formatted = true) {
+      if (state.totalAmount === 0) {
+        totalAmountInput.value = '';
+      } else {
+        totalAmountInput.value = formatted ? formatYen(state.totalAmount) : String(state.totalAmount);
+      }
+    }
+
+    // --- イベントリスナー ---
+
+    // 合計金額入力（全角数字も半角に変換して数値化）
+    totalAmountInput.addEventListener('focus', () => {
+      syncTotalAmountInput(false);
+    });
+
+    totalAmountInput.addEventListener('blur', () => {
+      syncTotalAmountInput(true);
+    });
+
+    totalAmountInput.addEventListener('input', (e) => {
+      const normalized = e.target.value
+        .replace(/[０-９]/g, s => String.fromCharCode(s.charCodeAt(0) - 0xFEE0))
+        .replace(/[^0-9]/g, '');
+      state.totalAmount = normalized ? parseInt(normalized, 10) : 0;
+      e.target.value = normalized;
+      updateDisplay();
+    });
+
+    clearTotalBtn.addEventListener('click', () => {
+      state.totalAmount = 0;
+      syncTotalAmountInput(false);
+      totalAmountInput.focus();
+      updateDisplay();
+    });
+
+    // グループカード内のイベント委譲
+    groupsContainer.addEventListener('click', (e) => {
+      const target = e.target.closest('[data-action]');
+      if (!target) return;
+
+      const action = target.dataset.action;
+      const id = target.dataset.id;
+      const group = state.groups.find(g => g.id === id);
+      if (!group) return;
+
+      if (action === 'inc-count') {
+        group.count += 1;
+        updateDisplay();
+      } else if (action === 'dec-count') {
+        group.count = Math.max(0, group.count - 1);
+        updateDisplay();
+      } else if (action === 'inc-offset') {
+        group.manualOffset += state.roundingUnit;
+        updateDisplay();
+      } else if (action === 'dec-offset') {
+        group.manualOffset -= state.roundingUnit;
+        updateDisplay();
+      } else if (action === 'reset-offset') {
+        group.manualOffset = 0;
+        updateDisplay();
+      } else if (action === 'delete-group') {
+        if (state.groups.length > 1) {
+          state.groups = state.groups.filter(g => g.id !== id);
+          renderGroupCards();
+          updateDisplay();
+        }
+      }
+    });
+
+    groupsContainer.addEventListener('input', (e) => {
+      const target = e.target;
+      const action = target.dataset.action;
+      const id = target.dataset.id;
+      const group = state.groups.find(g => g.id === id);
+      if (!group) return;
+
+      if (action === 'edit-name') {
+        group.name = target.value;
+        updateDisplay();
+      } else if (action === 'change-weight') {
+        group.weight = parseFloat(target.value);
+        updateDisplay();
+      }
+    });
+
+    // グループ追加
+    addGroupBtn.addEventListener('click', () => {
+      const newId = `g_${Date.now()}`;
+      state.groups.push({
+        id: newId,
+        name: `👤 グループ${state.groups.length + 1}`,
+        count: 1,
+        weight: 1.0,
+        manualOffset: 0
+      });
+      renderGroupCards();
+      updateDisplay();
+    });
+
+    // 丸め単位の切り替え
+    roundingBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.roundingUnit = Number(btn.dataset.unit);
+        updateDisplay();
+      });
+    });
+
+    // トーン切り替え
+    toneBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.tone = btn.dataset.tone;
+        updateDisplay();
+      });
+    });
+
+    // 送金先メモ入力
+    paymentMemoInput.addEventListener('input', (e) => {
+      state.paymentMemo = e.target.value;
+      updateDisplay();
+    });
+
+    // LINEテキストコピー（Clipboard API + execCommand フォールバック）
+    copyLineTextBtn.addEventListener('click', async () => {
+      const text = lineTextOutput.value;
+      let copied = false;
+
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        try {
+          await navigator.clipboard.writeText(text);
+          copied = true;
+        } catch (err) {
+          copied = false;
+        }
+      }
+
+      if (!copied) {
+        try {
+          lineTextOutput.select();
+          lineTextOutput.setSelectionRange(0, 99999);
+          copied = document.execCommand('copy');
+          window.getSelection()?.removeAllRanges();
+        } catch (err) {
+          console.error('Copy failed:', err);
+        }
+      }
+
+      if (copied) {
+        copyBtnIcon.textContent = '✅';
+        copyBtnLabel.textContent = 'コピーしました！';
+        copyLineTextBtn.classList.remove('bg-emerald-500', 'hover:bg-emerald-600');
+        copyLineTextBtn.classList.add('bg-slate-800', 'hover:bg-slate-900');
+
+        if (copyTimeoutId) clearTimeout(copyTimeoutId);
+        copyTimeoutId = setTimeout(() => {
+          copyBtnIcon.textContent = '📋';
+          copyBtnLabel.textContent = 'LINE用テキストをコピー';
+          copyLineTextBtn.classList.remove('bg-slate-800', 'hover:bg-slate-900');
+          copyLineTextBtn.classList.add('bg-emerald-500', 'hover:bg-emerald-600');
+        }, 2000);
+      }
+    });
+
+    // リセットモーダル制御
+    openResetModalBtn.addEventListener('click', () => {
+      resetModal.classList.remove('hidden');
+      resetModal.classList.add('flex');
+    });
+
+    const closeResetModal = () => {
+      resetModal.classList.add('hidden');
+      resetModal.classList.remove('flex');
+    };
+
+    cancelResetBtn.addEventListener('click', closeResetModal);
+    resetModal.addEventListener('click', (e) => {
+      if (e.target === resetModal) closeResetModal();
+    });
+
+    confirmResetBtn.addEventListener('click', () => {
+      state = getDefaultState();
+      syncTotalAmountInput(true);
+      paymentMemoInput.value = state.paymentMemo;
+      renderGroupCards();
+      updateDisplay();
+      closeResetModal();
+    });
+
+    // --- 初期化 ---
+    syncTotalAmountInput(true);
+    paymentMemoInput.value = state.paymentMemo;
+    renderGroupCards();
+    updateDisplay();
+  </script>
+</body>
+</html>
